@@ -1,0 +1,129 @@
+<!doctype html>
+<!--
+MIT License
+
+Copyright (c) 2026 Divmeet Singh Bindra
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+-->
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wildmap • Route explorer</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f5ef;color:#133834;font:16px/1.5 system-ui}main{max-width:960px;margin:auto;padding:32px 5%}header,.row,article,nav{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{font-size:23px;letter-spacing:-1px;font-weight:800}small,label,p{font-size:14px;color:#486762;letter-spacing:0}header small{background:#dceadc;padding:6px 13px;border-radius:24px}section{margin:32px 0;background:#103e3b;color:white;border-radius:22px;padding:clamp(18px,4vw,36px)}h1{font:normal clamp(32px,6vw,56px)/1.15 Georgia;margin:0 0 22px}section label{color:#def0e4;display:grid;gap:6px;flex:1}select,input{font:inherit;accent-color:#b7ee79}select{border:none;padding:11px;border-radius:9px;background:#fff;color:#123a33;font-weight:600}section .row{margin-top:20px}section .check{display:flex;align-items:center;white-space:nowrap}input[type=checkbox]{width:18px;height:18px}output{color:#c5f685}article{padding:22px;background:white;margin:12px 0;border:1px solid #dce4dd;border-radius:15px}strong{font-size:23px;letter-spacing:-.7px}article b{font-size:24px;color:#09634f}article small{display:block}h2{font-size:18px;margin:0}nav{margin-top:28px}p{max-width:70ch}a{color:#09634f}input[type=range]{width:100%}select:focus-visible,input:focus-visible{outline:3px solid #edac38}
+</style>
+<main>
+<header>✈ Wildmap <small>Offline demo · Sample fares</small></header>
+<section><h1>Where could you fly?</h1>
+<div class="row">
+<label>From<select id="origin"><option>San Francisco (SFO)</option><option>Seattle (SEA)</option></select></label>
+<label>To<select id="dest"><option>New York (JFK)</option><option>Miami (MIA)</option></select></label>
+<label>Minimum connection<select id="wait"><option value="45">45 minutes</option><option value="90">90 minutes</option><option value="120">2 hours</option></select></label></div>
+<div class="row"><label><span>Max fare &nbsp; <output id="limit"></output></span><input id="budget" type="range" min="75" max="400" step="5" value="350"></label>
+<label class="check"><input type="checkbox" id="direct"> Nonstop only</label></div></section>
+<nav><h2 id="count" aria-live="polite"></h2><label>Sort by <select id="sort"><option value="price">Lowest price</option><option value="minutes">Shortest trip</option></select></label></nav>
+<p id="summary"></p><div id="cards"></div>
+<p>January 12, 2027 · Airport local times · USD per person. These fictional flights illustrate route comparisons. Connecting fares add two independent tickets and do not guarantee a valid transfer.</p>
+</main>
+<script>
+function instant(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?(Z|[+-]\d\d:\d\d)$/.test(value)
+      || !Number.isFinite(Date.parse(value)) ||
+      new Date(value.slice(0,10)).toISOString().slice(0,10) !== value.slice(0,10))
+    throw new TypeError('Expected ISO timestamp with UTC offset');
+  return Date.parse(value);
+}
+
+const airport = code => typeof code === 'string' && /^[A-Z]{3}$/.test(code);
+const validAmount = n => Number.isSafeInteger(n) && n >= 0;
+
+function searchRoutes(legs, {from, to, currency = 'USD', minWait = 45,
+  maxWait = 240, budget = Number.MAX_SAFE_INTEGER, nonstop = false, sort = 'price'}) {
+  if (!airport(from) || !airport(to) || from === to || !airport(currency) ||
+      ![minWait,maxWait,budget].every(validAmount) || minWait > maxWait ||
+      !['price','minutes'].includes(sort) || typeof nonstop !== 'boolean')
+    throw new TypeError('Invalid search options');
+  const ids = new Set();
+  const departures = new Map();
+  for (const leg of legs) {
+    const {id,from:a,to:b,depart,arrive,price,currency:unit} = leg;
+    const start = instant(depart), end = instant(arrive);
+    if (!airport(a) || !airport(b) || a === b || typeof id !== 'string' || !id.trim() ||
+        ids.has(id) || !validAmount(price) || !airport(unit) || end <= start)
+      throw new TypeError('Invalid or duplicate flight leg');
+    ids.add(id);
+    if (unit !== currency) continue;
+    if (!departures.has(a)) departures.set(a, []);
+    departures.get(a).push({...leg,start,end});
+  }
+  const results = [];
+  function add(first, last) {
+    const price = first.price + (last?.price ?? 0);
+    if (price > budget) return;
+    results.push({ids:last ? [first.id,last.id] : [first.id], via:last ? first.to : null,
+      price,currency, minutes:Math.round(((last ?? first).end-first.start)/60000),
+      wait:last ? (last.start-first.end)/60000 : 0, depart:first.depart, arrive:(last ?? first).arrive});
+  }
+  for (const first of departures.get(from) ?? []) {
+    if (first.to === to) add(first);
+    else if (!nonstop) for (const last of departures.get(first.to) ?? []) {
+      const wait = (last.start-first.end)/60000;
+      if (last.to === to && wait >= minWait && wait <= maxWait) add(first,last);
+    }
+  }
+  return results.sort((a,b) => a[sort]-b[sort] || a.price-b.price || a.minutes-b.minutes);
+}
+
+function fareSummary(routes) {
+  if (!routes.length) return null;
+  const currency = routes[0].currency;
+  if (!airport(currency) || routes.some(r => r.currency !== currency || !validAmount(r.price)))
+    throw new TypeError('Expected fares in one currency');
+  const prices = routes.map(r=>r.price).sort((a,b)=>a-b);
+  const mid = Math.floor(prices.length/2);
+  return {currency, lowest: prices[0], highest: prices.at(-1),
+    median: prices.length%2 ? prices[mid] : prices[mid-1]/2 + prices[mid]/2};
+}
+
+const legs = [{"id":"WM101","from":"SFO","to":"JFK","depart":"2027-01-12T07:00-08:00","arrive":"2027-01-12T15:30-05:00","price":26900,"currency":"USD"},{"id":"WM102","from":"SFO","to":"MIA","depart":"2027-01-12T08:00-08:00","arrive":"2027-01-12T16:30-05:00","price":23700,"currency":"USD"},{"id":"WM103","from":"SEA","to":"JFK","depart":"2027-01-12T07:00-08:00","arrive":"2027-01-12T15:20-05:00","price":24900,"currency":"USD"},{"id":"WM104","from":"SEA","to":"MIA","depart":"2027-01-12T07:00-08:00","arrive":"2027-01-12T16:00-05:00","price":29800,"currency":"USD"},{"id":"WM201","from":"SFO","to":"DEN","depart":"2027-01-12T06:00-08:00","arrive":"2027-01-12T09:30-07:00","price":6900,"currency":"USD"},{"id":"WM202","from":"SEA","to":"DEN","depart":"2027-01-12T06:00-08:00","arrive":"2027-01-12T09:45-07:00","price":8200,"currency":"USD"},{"id":"WM203","from":"DEN","to":"JFK","depart":"2027-01-12T10:45-07:00","arrive":"2027-01-12T16:30-05:00","price":9400,"currency":"USD"},{"id":"WM204","from":"DEN","to":"MIA","depart":"2027-01-12T10:45-07:00","arrive":"2027-01-12T16:45-05:00","price":7900,"currency":"USD"},{"id":"WM301","from":"SFO","to":"ORD","depart":"2027-01-12T06:00-08:00","arrive":"2027-01-12T12:00-06:00","price":9500,"currency":"USD"},{"id":"WM302","from":"SEA","to":"ORD","depart":"2027-01-12T06:00-08:00","arrive":"2027-01-12T12:10-06:00","price":10500,"currency":"USD"},{"id":"WM303","from":"ORD","to":"JFK","depart":"2027-01-12T14:30-06:00","arrive":"2027-01-12T17:45-05:00","price":8800,"currency":"USD"},{"id":"WM304","from":"ORD","to":"MIA","depart":"2027-01-12T14:30-06:00","arrive":"2027-01-12T18:40-05:00","price":9700,"currency":"USD"}];
+const el = id => document.getElementById(id);
+const money = n => '$'+(n/100).toFixed(2);
+const duration = n => Math.floor(n/60)+'h '+n%60+'m';
+function draw(){
+ const from=['SFO','SEA'][el('origin').selectedIndex], to=['JFK','MIA'][el('dest').selectedIndex];
+ const budget=Number(el('budget').value)*100;
+ el('limit').textContent=money(budget);
+ const routes=searchRoutes(legs,{from,to,budget,minWait:Number(el('wait').value),nonstop:el('direct').checked,sort:el('sort').value});
+ const stats=fareSummary(routes);
+ el('count').textContent=routes.length+' '+(routes.length===1?'itinerary':'itineraries');
+ el('summary').textContent=stats?'Lowest '+money(stats.lowest)+' · Median '+money(stats.median)+' · Highest '+money(stats.highest):'No matches. Raise your budget or allow a connection.';
+ el('cards').replaceChildren();
+ for(const r of routes){
+  const card=document.createElement('article');
+  function cell(title,note,tag){
+   const block=document.createElement('div'), head=document.createElement(tag), sub=document.createElement('small');
+   head.textContent=title;sub.textContent=note;block.append(head,sub);card.append(block);
+  }
+  cell(from+' '+r.depart.slice(11,16)+' → '+to+' '+r.arrive.slice(11,16),r.ids.join(' · '),'strong');
+  cell(duration(r.minutes),r.via?duration(r.wait)+' in '+r.via:'Nonstop','span');
+  cell(money(r.price),r.via?'Two tickets':'One ticket','b');
+  el('cards').append(card);
+ }
+}
+document.addEventListener('input',draw);draw();
+</script></html>

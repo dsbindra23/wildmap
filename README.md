@@ -1,3 +1,9 @@
+# Wildmap
+
+Explore the [open-source route explorer](routes/README.md) to compare nonstop and connecting flights with a fictional schedule. The [MIT license](routes/LICENSE) covers only the routes directory.
+
+## Next.js application
+
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
 ## Getting Started

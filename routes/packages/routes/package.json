@@ -1,0 +1,13 @@
+{
+  "name": "@dsbindra23/wildmap-routes",
+  "version": "0.1.0",
+  "description": "Compare direct and one-stop itineraries from scheduled flight legs",
+  "type": "module",
+  "exports": "./index.mjs",
+  "files": [
+    "index.mjs",
+    "README.md"
+  ],
+  "private": true,
+  "license": "MIT"
+}

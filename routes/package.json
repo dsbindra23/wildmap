@@ -1,0 +1,11 @@
+{
+  "name": "wildmap-explorer-preview",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.mjs",
+    "demo": "node scripts/demo.mjs",
+    "check": "node scripts/demo.mjs --check && npm test"
+  },
+  "license": "MIT"
+}
