@@ -1,0 +1,22 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+test('offline demo renders and responds to input on a simulated DOM',()=>{
+ const html=readFileSync('public/explorer.html','utf8');
+ const element=()=>({children:[],append(...nodes){this.children.push(...nodes)},replaceChildren(){this.children=[]}});
+ const fields=Object.fromEntries([...html.matchAll(/id="(\w+)"/g)].map(([,id])=>[id,element()]));
+ fields.origin.selectedIndex=fields.dest.selectedIndex=0;
+ fields.direct.checked=false;
+ fields.sort.value='price'; fields.wait.value='45'; fields.budget.value='350';
+ let input;
+ const document={createElement:element,getElementById:id=>fields[id],addEventListener(type,fn){if(type==='input')input=fn}};
+ runInNewContext(html.split('<script>')[1].split('</script>')[0],{document},{timeout:1000});
+ assert.equal(fields.cards.children.length,3);
+ assert.match(fields.summary.textContent,/163.00/);
+ fields.direct.checked=true; input(); assert.equal(fields.cards.children.length,1);
+ fields.budget.value='75'; input(); assert.equal(fields.cards.children.length,0);
+ assert.match(fields.summary.textContent,/No matches/);
+ fields.budget.value='350'; fields.origin.selectedIndex=fields.dest.selectedIndex=1;input();
+ assert.match(fields.summary.textContent,/298.00/);
+});

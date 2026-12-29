@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wildmap • Route explorer</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f5ef;color:#133834;font:16px/1.5 system-ui}main{max-width:960px;margin:auto;padding:32px 5%}header,.row,article,nav{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{font-size:23px;letter-spacing:-1px;font-weight:800}small,label,p{font-size:14px;color:#486762;letter-spacing:0}header small{background:#dceadc;padding:6px 13px;border-radius:24px}section{margin:32px 0;background:#103e3b;color:white;border-radius:22px;padding:clamp(18px,4vw,36px)}h1{font:normal clamp(32px,6vw,56px)/1.15 Georgia;margin:0 0 22px}section label{color:#def0e4;display:grid;gap:6px;flex:1}select,input{font:inherit;accent-color:#b7ee79}select{border:none;padding:11px;border-radius:9px;background:#fff;color:#123a33;font-weight:600}section .row{margin-top:20px}section .check{display:flex;align-items:center;white-space:nowrap}input[type=checkbox]{width:18px;height:18px}output{color:#c5f685}article{padding:22px;background:white;margin:12px 0;border:1px solid #dce4dd;border-radius:15px}strong{font-size:23px;letter-spacing:-.7px}article b{font-size:24px;color:#09634f}article small{display:block}h2{font-size:18px;margin:0}nav{margin-top:28px}p{max-width:70ch}a{color:#09634f}input[type=range]{width:100%}select:focus-visible,input:focus-visible{outline:3px solid #edac38}
+</style>
+<main>
+<header>✈ Wildmap <small>Offline demo · Sample fares</small></header>
+<section><h1>Where could you fly?</h1>
+<div class="row">
+<label>From<select id="origin"><option>San Francisco (SFO)</option><option>Seattle (SEA)</option></select></label>
+<label>To<select id="dest"><option>New York (JFK)</option><option>Miami (MIA)</option></select></label>
+<label>Minimum connection<select id="wait"><option value="45">45 minutes</option><option value="90">90 minutes</option><option value="120">2 hours</option></select></label></div>
+<div class="row"><label><span>Max fare &nbsp; <output id="limit"></output></span><input id="budget" type="range" min="75" max="400" step="5" value="350"></label>
+<label class="check"><input type="checkbox" id="direct"> Nonstop only</label></div></section>
+<nav><h2 id="count" aria-live="polite"></h2><label>Sort by <select id="sort"><option value="price">Lowest price</option><option value="minutes">Shortest trip</option></select></label></nav>
+<p id="summary"></p><div id="cards"></div>
+<p>January 12, 2027 · Airport local times · USD per person. These fictional flights illustrate route comparisons. Connecting fares add two independent tickets and do not guarantee a valid transfer.</p>
+</main>
+<script>
+/* LIBRARY */
+/* FIXTURES */
+const el = id => document.getElementById(id);
+const money = n => '$'+(n/100).toFixed(2);
+const duration = n => Math.floor(n/60)+'h '+n%60+'m';
+function draw(){
+ const from=['SFO','SEA'][el('origin').selectedIndex], to=['JFK','MIA'][el('dest').selectedIndex];
+ const budget=Number(el('budget').value)*100;
+ el('limit').textContent=money(budget);
+ const routes=searchRoutes(legs,{from,to,budget,minWait:Number(el('wait').value),nonstop:el('direct').checked,sort:el('sort').value});
+ const stats=fareSummary(routes);
+ el('count').textContent=routes.length+' '+(routes.length===1?'itinerary':'itineraries');
+ el('summary').textContent=stats?'Lowest '+money(stats.lowest)+' · Median '+money(stats.median)+' · Highest '+money(stats.highest):'No matches. Raise your budget or allow a connection.';
+ el('cards').replaceChildren();
+ for(const r of routes){
+  const card=document.createElement('article');
+  function cell(title,note,tag){
+   const block=document.createElement('div'), head=document.createElement(tag), sub=document.createElement('small');
+   head.textContent=title;sub.textContent=note;block.append(head,sub);card.append(block);
+  }
+  cell(from+' '+r.depart.slice(11,16)+' → '+to+' '+r.arrive.slice(11,16),r.ids.join(' · '),'strong');
+  cell(duration(r.minutes),r.via?duration(r.wait)+' in '+r.via:'Nonstop','span');
+  cell(money(r.price),r.via?'Two tickets':'One ticket','b');
+  el('cards').append(card);
+ }
+}
+document.addEventListener('input',draw);draw();
+</script></html>
