@@ -21,3 +21,7 @@ No install is required. The check verifies that the generated page matches its s
 Use the [module guide](packages/routes/README.md) for the flight leg schema, date handling and fare assumptions. Edit demo/template.html or demo/legs.mjs and run npm run demo to regenerate the page. See [contribution notes](CONTRIBUTING.md) for bug reports.
 
 This preview was developed with Codex. The examples are fictional and do not represent adoption or real fare data.
+
+## License
+
+The contents of this directory are available under the [MIT License](LICENSE). This license does not cover the rest of Wildmap.
